@@ -7,6 +7,7 @@ import { UserRepository } from "../repositories/user.repository.js";
 import { assertNonEmpty, ValidationError } from "../utils/validation.js";
 import { TokenService } from "./token.service.js";
 import { logger } from "../lib/logger.js";
+import { toPublicUser } from "../dto/user.dto.js";
 
 class EmailAlreadyRegisteredError extends Error {}
 class WeakPasswordError extends Error {}
@@ -15,13 +16,6 @@ class InvalidCredentialsError extends Error {}
 // Section 4.5's "Magic Numbers" anti-pattern, corrected:
 const BCRYPT_COST_FACTOR = 10; // see Lecture 15 for the security tradeoff this number encodes
 const MIN_PASSWORD_LENGTH = 8;
-
-// Helper to strip internal database secrets before exposing the user entity
-function sanitizeUser(user) {
-  if (!user) return user;
-  const { passwordHash, ...safeUser } = user;
-  return safeUser;
-}
 
 export const AuthService = {
   async register({ email, displayName, password }) {
@@ -51,7 +45,7 @@ export const AuthService = {
     }
 
     const tokens = TokenService.issueTokens(user);
-    return { user: sanitizeUser(user), ...tokens };
+    return { user: toPublicUser(user), ...tokens };
   },
 
   async login({ email, password }) {
@@ -65,7 +59,7 @@ export const AuthService = {
     }
 
     const tokens = TokenService.issueTokens(user);
-    return { user: sanitizeUser(user), ...tokens };
+    return { user: toPublicUser(user), ...tokens };
   },
 };
 

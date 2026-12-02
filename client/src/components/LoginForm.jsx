@@ -1,7 +1,7 @@
 // client/src/components/LoginForm.jsx
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { saveToken, saveUser } from "../lib/auth";
+import { useAuth } from "../lib/auth-context";
 
 const STATES = { IDLE: "idle", EDITING: "editing", SUBMITTING: "submitting" };
 
@@ -10,6 +10,7 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState(null);
+  const { signIn } = useAuth();
   const navigate = useNavigate();
 
   async function handleLogin() {
@@ -30,8 +31,7 @@ export function LoginForm() {
       }
 
       const { accessToken, user } = await response.json();
-      saveToken(accessToken);
-      saveUser(user);
+      signIn(accessToken, user);
       navigate("/");
     } catch {
       setErrorMessage("Something went wrong. Please try again.");
