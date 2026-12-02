@@ -1,7 +1,7 @@
 // client/src/components/PostEditor.jsx
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getToken, getUser } from "../lib/auth";
+import { useAuth } from "../lib/auth-context";
 
 const STATES = { IDLE: "idle", EDITING: "editing", PUBLISHING: "publishing" };
 
@@ -10,20 +10,29 @@ export function PostEditor() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [errorMessage, setErrorMessage] = useState(null);
+  const { token, signOut } = useAuth();
   const navigate = useNavigate();
 
   async function handlePublish() {
     setStatus(STATES.PUBLISHING);
     setErrorMessage(null);
     try {
+      // No authorId: the server takes the author from the verified token.
       const response = await fetch("/api/posts", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken()}`,
+          Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ title, body, authorId: getUser()?.id }),
+        body: JSON.stringify({ title, body }),
       });
+
+      if (response.status === 401) {
+        // Expired or invalid token: the stored session is useless.
+        signOut();
+        navigate("/login", { replace: true });
+        return;
+      }
 
       if (!response.ok) {
         const { error } = await response.json();

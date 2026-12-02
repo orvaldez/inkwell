@@ -11,23 +11,11 @@ import { authRateLimiter } from "../middleware/rate-limit.middleware.js";
 
 const router = Router();
 
-// Helper to remove passwordHash from user object
-function sanitizeUser(user) {
-  if (!user) return user;
-  const { passwordHash, ...safeUser } = user;
-  return safeUser;
-}
-
+// AuthService already returns toPublicUser(user), so the result is safe to send.
 router.post("/auth/register", authRateLimiter, async (req, res) => {
   try {
     const result = await AuthService.register(req.body);
-
-    // If result contains a user object, sanitize it; otherwise sanitize result itself
-    const sanitizedResponse = result.user
-      ? { ...result, user: sanitizeUser(result.user) }
-      : sanitizeUser(result);
-
-    res.status(201).json(sanitizedResponse);
+    res.status(201).json(result);
   } catch (err) {
     if (err instanceof EmailAlreadyRegisteredError) {
       return res.status(400).json({
@@ -54,11 +42,7 @@ router.post("/auth/register", authRateLimiter, async (req, res) => {
 router.post("/auth/login", authRateLimiter, async (req, res) => {
   try {
     const result = await AuthService.login(req.body);
-
-    const sanitizedResponse = result.user
-      ? { ...result, user: sanitizeUser(result.user) }
-      : sanitizeUser(result);
-    res.status(200).json(sanitizedResponse);
+    res.status(200).json(result);
   } catch (err) {
     if (err instanceof InvalidCredentialsError) {
       return res.status(401).json({

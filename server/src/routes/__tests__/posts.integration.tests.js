@@ -55,7 +55,7 @@ test("register and login work together end to end (Workshop 13 Exercise 1)", asy
     .send({ email: "bob@example.com", password: "correcthorse" });
   expect(loginRes.status).toBe(200);
   expect(loginRes.body.accessToken).toBeDefined();
-  expect(loginRes.body.user.email).toBe("bob@example.com");
+  expect(loginRes.body.user).toEqual({ id: regRes.body.user.id, displayName: "Bob" });
 });
 
 test("registration and login work together end-to-end (Workshop 13 Exercise 1)", async () => {
@@ -66,7 +66,7 @@ test("registration and login work together end-to-end (Workshop 13 Exercise 1)",
         password: "correcthorse",
     });
     expect(registerRes.status).toBe(201);
-    expect(registerRes.body.user.email).toBe("charlie@example.com");
+    expect(registerRes.body.user).toEqual({ id: expect.any(String), displayName: "Charlie" });
 
   //Log in with the registered account
   const loginRes = await request(app).post("/api/auth/login").send({
@@ -75,7 +75,35 @@ test("registration and login work together end-to-end (Workshop 13 Exercise 1)",
     });
     expect(loginRes.status).toBe(200);
     expect(loginRes.body.accessToken).toBeDefined();
-    expect(loginRes.body.user.email).toBe("charlie@example.com");
+    expect(loginRes.body.user).toEqual({ id: registerRes.body.user.id, displayName: "Charlie" });
+});
+
+test("register and login responses never expose passwordHash or email (sensitive data exposure)", async () => {
+  const registerRes = await request(app)
+    .post("/api/auth/register")
+    .send({ email: "dana@example.com", displayName: "Dana", password: "correcthorse" });
+  const loginRes = await request(app)
+    .post("/api/auth/login")
+    .send({ email: "dana@example.com", password: "correcthorse" });
+
+  for (const res of [registerRes, loginRes]) {
+    expect(res.body.user).not.toHaveProperty("passwordHash");
+    expect(res.body.user).not.toHaveProperty("email");
+    expect(JSON.stringify(res.body)).not.toContain("passwordHash");
+  }
+});
+
+test("a wrong password is rejected with 401, not a server crash", async () => {
+  await request(app)
+    .post("/api/auth/register")
+    .send({ email: "erin@example.com", displayName: "Erin", password: "correcthorse" });
+
+  const res = await request(app)
+    .post("/api/auth/login")
+    .send({ email: "erin@example.com", password: "not-the-password" });
+
+  expect(res.status).toBe(401);
+  expect(res.body.error.code).toBe("INVALID_CREDENTIALS");
 });
 
 test("clamps oversized pageSize on GET /api/posts to mitigate DoS (Workshop 15 Exercise 1)", async () => {

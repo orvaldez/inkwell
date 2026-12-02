@@ -5,6 +5,7 @@
 // TokenService — this test verifies ONLY AuthService's own logic.
 
 import { jest } from "@jest/globals";
+import bcrypt from "bcrypt";
 
 const mockUserRepository = {
   findByEmail: jest.fn(),
@@ -26,12 +27,32 @@ jest.unstable_mockModule("../token.service.js", () => ({
   TokenService: mockTokenService,
 }));
 
+const mockLogger = { warn: jest.fn(), info: jest.fn(), error: jest.fn() };
+
+jest.unstable_mockModule("../../lib/logger.js", () => ({
+  logger: mockLogger,
+}));
+
 const {
   AuthService,
   EmailAlreadyRegisteredError,
   WeakPasswordError,
+  InvalidCredentialsError,
   ValidationError,
 } = await import("../auth.service.js");
+
+// A full database row, including fields that must never reach the client.
+async function userRow(overrides = {}) {
+  return {
+    id: "u1",
+    email: "a@x.com",
+    displayName: "Alice",
+    passwordHash: await bcrypt.hash("correcthorse", 4),
+    isVerified: false,
+    createdAt: new Date(),
+    ...overrides,
+  };
+}
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -112,6 +133,50 @@ describe("AuthService.register", () => {
         password: "correcthorse",
       })
     ).rejects.toBeInstanceOf(EmailAlreadyRegisteredError);
+  });
+
+  test("returns only the public user fields, never the database row", async () => {
+    mockUserRepository.findByEmail.mockResolvedValue(null);
+    mockUserRepository.create.mockResolvedValue(await userRow());
+
+    const result = await AuthService.register({
+      email: "a@x.com",
+      displayName: "Alice",
+      password: "correcthorse",
+    });
+
+    expect(result.user).toEqual({ id: "u1", displayName: "Alice" });
+  });
+});
+
+describe("AuthService.login", () => {
+  test("issues tokens and returns only the public user fields for correct credentials", async () => {
+    mockUserRepository.findByEmail.mockResolvedValue(await userRow());
+
+    const result = await AuthService.login({ email: "a@x.com", password: "correcthorse" });
+
+    expect(result.accessToken).toBe("fake-access");
+    expect(result.user).toEqual({ id: "u1", displayName: "Alice" });
+  });
+
+  test("rejects a wrong password with InvalidCredentialsError and logs the failure", async () => {
+    mockUserRepository.findByEmail.mockResolvedValue(await userRow());
+
+    await expect(
+      AuthService.login({ email: "a@x.com", password: "wrong-password" })
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "auth.login.failed", email: "a@x.com" }),
+      expect.any(String)
+    );
+  });
+
+  test("rejects an unknown email with InvalidCredentialsError", async () => {
+    mockUserRepository.findByEmail.mockResolvedValue(null);
+
+    await expect(
+      AuthService.login({ email: "nobody@x.com", password: "correcthorse" })
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
   });
 });
 
